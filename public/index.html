@@ -95,6 +95,13 @@ body.staff{padding-bottom:24px}
 .hr span:first-child{width:34px;color:var(--mute)}
 .bw{flex:1;background:var(--soft);border-radius:6px;height:14px;overflow:hidden}
 .bw i{display:block;height:100%;background:var(--acc)}
+.ef{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
+.ef input{flex:1 1 140px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:10px;font:inherit}
+.ef button{border:0;background:var(--acc);color:var(--acc-ink);border-radius:10px;padding:10px 18px;font:inherit;font-weight:600}
+.xd{border:0;background:transparent;color:var(--mute);font-size:16px;padding:2px 6px}
+.hr span:first-child{width:48px}.hr .v{min-width:84px;text-align:right}
+.ord .ft .pb{background:transparent;color:var(--acc);border:1px solid var(--acc);padding:12px 14px}
+.kpi{grid-template-columns:repeat(2,1fr)}
 </style>
 </head>
 <body>
@@ -134,11 +141,16 @@ body.staff{padding-bottom:24px}
   <div id="calls"></div>
   <div id="vo"><div class="tabs" id="stabs"></div><div id="orders"></div></div>
   <div id="rev" hidden>
+    <div class="tabs" id="rng"></div>
     <div class="rtop"><input type="date" id="rday"><button id="rtoday">Hôm nay</button></div>
+    <p class="smsg" id="rlab"></p>
     <div class="kpi" id="kpi"></div>
+    <h3 class="rh">Doanh thu theo thời gian</h3><div id="ser"></div>
     <h3 class="rh">Món bán chạy</h3><div id="top"></div>
-    <h3 class="rh">Giờ đông khách</h3><div id="hrs"></div>
-    <p class="smsg">Tính theo tất cả đơn khách đã gửi trong ngày (giờ Việt Nam).</p>
+    <h3 class="rh">Chi phí</h3>
+    <div class="ef"><input id="enote" maxlength="100" placeholder="Khoản chi, ví dụ: cà phê hạt"><input id="eamt" inputmode="numeric" placeholder="Số tiền (đồng)"><button id="eadd">Thêm</button></div>
+    <div id="exps"></div>
+    <p class="smsg">Doanh thu tính theo tất cả đơn khách đã gửi (giờ Việt Nam). Lãi = doanh thu trừ chi phí đã ghi.</p>
   </div>
 </section>
 <script>
@@ -287,7 +299,7 @@ function sRender(){
     (o.items||[]).forEach(function(i){ul.appendChild(el("li","",i.q+" × "+i.n+(i.s?" ("+i.s+")":"")))});
     c.appendChild(ul);
     if(o.note)c.appendChild(el("div","nt","Ghi chú: "+o.note));
-    var f=el("div","ft");f.appendChild(el("b","",money(o.total||0)));
+    var f=el("div","ft");f.appendChild(el("b","",money(o.total||0)));var pb=el("button","pb","In bill");pb.onclick=function(){printBill(o)};f.appendChild(pb);
     if(NEXT[o.status]){
       var b=el("button","",NEXT[o.status][1]);
       b.onclick=function(){api("PATCH","/api/orders",{id:o.id,status:NEXT[o.status][0]}).then(poll).catch(function(){})};
@@ -339,30 +351,67 @@ function setView(v){
   $("vOrd").setAttribute("aria-pressed",String(v==="o"));$("vRev").setAttribute("aria-pressed",String(v==="r"));
   if(v==="r")loadRev();
 }
+var range="day";
+function rngTabs(){
+  var t=$("rng");t.textContent="";
+  [["day","Ngày"],["week","Tuần"],["month","Tháng"],["year","Năm"]].forEach(function(r){
+    var b=el("button","",r[1]);b.setAttribute("aria-pressed",String(range===r[0]));
+    b.onclick=function(){range=r[0];rngTabs();loadRev()};t.appendChild(b);
+  });
+}
+function qs(){return "range="+range+"&day="+encodeURIComponent($("rday").value||today())}
 function loadRev(){
   if(!PIN)return;
-  api("GET","/api/stats?day="+encodeURIComponent($("rday").value||today())).then(function(s){
+  api("GET","/api/stats?"+qs()).then(function(s){
+    $("rlab").textContent=s.label;
     var k=$("kpi");k.textContent="";
-    [["Số đơn",s.orders],["Doanh thu",money(s.revenue)],["TB mỗi đơn",money(s.orders?Math.round(s.revenue/s.orders):0)]].forEach(function(x){
+    [["Số đơn",s.orders],["Doanh thu",money(s.revenue)],["Chi phí",money(Math.round(s.expense))],["Lãi (thu trừ chi)",money(Math.round(s.revenue-s.expense))]].forEach(function(x){
       var c=el("div","kc");c.appendChild(el("span","",x[0]));c.appendChild(el("b","",String(x[1])));k.appendChild(c);
     });
+    var h=$("ser");h.textContent="";
+    var mx=Math.max.apply(null,s.series.map(function(x){return x.v}).concat([1]));
+    s.series.forEach(function(x){
+      if(!x.v)return;
+      var r=el("div","hr"),w=el("div","bw"),b=el("i");
+      b.style.width=Math.round(x.v/mx*100)+"%";w.appendChild(b);
+      r.appendChild(el("span","",x.l));r.appendChild(w);r.appendChild(el("span","v",money(x.v)));h.appendChild(r);
+    });
+    if(!h.children.length)h.appendChild(el("p","smsg","Chưa có đơn trong khoảng này."));
     var t=$("top");t.textContent="";
-    if(!s.top.length)t.appendChild(el("p","smsg","Chưa có đơn trong ngày này."));
     s.top.forEach(function(i,n){
       var r=el("div","row");r.appendChild(el("span","",(n+1)+". "+i.n));r.appendChild(el("span","",i.q+" phần · "+money(i.rev)));t.appendChild(r);
-    });
-    var h=$("hrs");h.textContent="";
-    var mx=Math.max.apply(null,s.hours.concat([1]));
-    s.hours.forEach(function(c,hr){
-      if(!c)return;
-      var r=el("div","hr"),w=el("div","bw"),b=el("i");
-      b.style.width=Math.round(c/mx*100)+"%";w.appendChild(b);
-      r.appendChild(el("span","",hr+"h"));r.appendChild(w);r.appendChild(el("span","",String(c)));h.appendChild(r);
     });
   }).catch(function(e){
     if(e.message==="pin")needPin("Mã PIN chưa đúng.");else $("sdb").textContent="Chưa tải được doanh thu.";
   });
+  api("GET","/api/expenses?"+qs()).then(function(l){
+    var b=$("exps");b.textContent="";
+    if(!l.length)b.appendChild(el("p","smsg","Chưa có khoản chi nào trong khoảng này."));
+    l.forEach(function(e){
+      var r=el("div","row");
+      r.appendChild(el("span","",new Date(e.t).toLocaleDateString("vi-VN",{day:"2-digit",month:"2-digit"})+" · "+e.note));
+      var v=el("span","",money(Math.round(e.amount))+" "),d=el("button","xd","✕");
+      d.setAttribute("aria-label","Xóa khoản chi");
+      d.onclick=function(){if(confirm("Xóa khoản chi này?"))api("DELETE","/api/expenses",{id:e.id}).then(loadRev).catch(function(){})};
+      v.appendChild(d);r.appendChild(v);b.appendChild(r);
+    });
+  }).catch(function(){});
 }
+$("eadd").onclick=function(){
+  var n=$("enote").value.trim(),a=parseInt(($("eamt").value||"").replace(/\D/g,""),10);
+  if(!n||!a){toast("Nhập nội dung và số tiền (đồng)");return}
+  api("POST","/api/expenses",{note:n,amount:a/1000,day:$("rday").value||today()}).then(function(){
+    $("enote").value="";$("eamt").value="";loadRev();
+  }).catch(function(){$("sdb").textContent="Chưa lưu được khoản chi. Bạn đã tạo bảng chi phí trong D1 chưa?"});
+};
+function esc(x){return String(x).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function printBill(o){
+  var w=window.open("","_blank","width=360,height=600");if(!w)return;
+  var rows=(o.items||[]).map(function(i){return "<tr><td>"+esc(i.q+" × "+i.n+(i.s?" ("+i.s+")":""))+"</td><td class=r>"+esc(money(i.q*i.p))+"</td></tr>"}).join("");
+  w.document.write("<!doctype html><meta charset=utf-8><title>Bill</title><style>body{font:14px/1.4 monospace;width:280px;margin:8px auto}h1{text-align:center;margin:0}p{text-align:center;margin:2px 0}table{width:100%;border-collapse:collapse;margin:8px 0}td{padding:2px 0;vertical-align:top}.r{text-align:right}hr{border:0;border-top:1px dashed #000}</style><h1>THỊ</h1><p>Cà phê và Trà</p><hr><p>Bàn "+esc(o.table)+" · "+esc(new Date(o.t).toLocaleString("vi-VN"))+"</p><table>"+rows+"</table><hr><table><tr><td><b>Tổng</b></td><td class=r><b>"+esc(money(o.total||0))+"</b></td></tr></table><p>Cảm ơn quý khách!</p>");
+  w.document.close();w.focus();setTimeout(function(){w.print()},300);
+}
+rngTabs();
 $("vOrd").onclick=function(){setView("o")};
 $("vRev").onclick=function(){setView("r")};
 $("rday").onchange=loadRev;

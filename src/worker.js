@@ -60,24 +60,63 @@ async function calls(request,env){
   return J({error:"method"},405);
 }
 
+const OFF=7*3600000,DAY=86400000;
+const fmt=x=>{const z=new Date(x);return String(z.getUTCDate()).padStart(2,"0")+"/"+String(z.getUTCMonth()+1).padStart(2,"0")};
+function span(range,day){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(day))day=new Date(Date.now()+OFF).toISOString().slice(0,10);
+  const [y,m,d]=day.split("-").map(Number);
+  let a=Date.UTC(y,m-1,d),b=a+DAY,label;
+  if(range==="week"){const dow=(new Date(a).getUTCDay()+6)%7;a-=dow*DAY;b=a+7*DAY;label=fmt(a)+" - "+fmt(b-DAY)+"/"+new Date(a).getUTCFullYear()}
+  else if(range==="month"){a=Date.UTC(y,m-1,1);b=Date.UTC(y,m,1);label="Tháng "+m+"/"+y}
+  else if(range==="year"){a=Date.UTC(y,0,1);b=Date.UTC(y+1,0,1);label="Năm "+y}
+  else{range="day";label=fmt(a)+"/"+y}
+  return {range,a,b,label,start:a-OFF,end:b-OFF};
+}
+
 async function stats(request,env){
   if(request.method!=="GET")return J({error:"method"},405);
   if(!staff(request,env))return J({error:"pin"},401);
-  const OFF=7*3600000;
-  let day=new URL(request.url).searchParams.get("day")||"";
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(day))day=new Date(Date.now()+OFF).toISOString().slice(0,10);
-  const [y,m,d]=day.split("-").map(Number);
-  const start=Date.UTC(y,m-1,d)-OFF,end=start+86400000;
-  const r=await env.DB.prepare("SELECT items,total,t FROM orders WHERE t>=? AND t<? LIMIT 3000").bind(start,end).all();
-  let revenue=0;const per={},hours=new Array(24).fill(0);
+  const u=new URL(request.url),sp=span(u.searchParams.get("range"),u.searchParams.get("day")||"");
+  const r=await env.DB.prepare("SELECT items,total,t FROM orders WHERE t>=? AND t<? LIMIT 20000").bind(sp.start,sp.end).all();
+  const n=sp.range==="day"?24:sp.range==="week"?7:sp.range==="year"?12:Math.round((sp.b-sp.a)/DAY);
+  const series=Array.from({length:n},(_,i)=>({l:sp.range==="day"?i+"h":sp.range==="year"?"T"+(i+1):sp.range==="week"?fmt(sp.a+i*DAY):String(i+1),v:0}));
+  let revenue=0;const per={};
   r.results.forEach(o=>{
     revenue+=o.total||0;
-    hours[new Date(o.t+OFF).getUTCHours()]++;
+    const loc=o.t+OFF;
+    const i=sp.range==="day"?new Date(loc).getUTCHours():sp.range==="year"?new Date(loc).getUTCMonth():Math.floor((loc-sp.a)/DAY);
+    if(series[i])series[i].v+=o.total||0;
     let its=[];try{its=JSON.parse(o.items)}catch(e){}
-    its.forEach(i=>{const x=per[i.n]||(per[i.n]={n:i.n,q:0,rev:0});x.q+=i.q;x.rev+=i.q*i.p});
+    its.forEach(x=>{const p=per[x.n]||(per[x.n]={n:x.n,q:0,rev:0});p.q+=x.q;p.rev+=x.q*x.p});
   });
-  const top=Object.values(per).sort((a,b)=>b.q-a.q).slice(0,10);
-  return J({day,orders:r.results.length,revenue,top,hours});
+  let expense=0;
+  try{const e=await env.DB.prepare("SELECT COALESCE(SUM(amount),0) AS s FROM expenses WHERE t>=? AND t<?").bind(sp.start,sp.end).first();expense=e?e.s:0}catch(e){}
+  const top=Object.values(per).sort((x,y)=>y.q-x.q).slice(0,10);
+  return J({label:sp.label,range:sp.range,orders:r.results.length,revenue,expense,series,top});
+}
+
+async function expenses(request,env){
+  if(!staff(request,env))return J({error:"pin"},401);
+  const m=request.method,u=new URL(request.url);
+  if(m==="GET"){
+    const sp=span(u.searchParams.get("range"),u.searchParams.get("day")||"");
+    const r=await env.DB.prepare("SELECT id,note,amount,t FROM expenses WHERE t>=? AND t<? ORDER BY t DESC LIMIT 200").bind(sp.start,sp.end).all();
+    return J(r.results);
+  }
+  const b=await body(request);if(!b)return J({error:"bad"},400);
+  if(m==="POST"){
+    const amount=Number(b.amount),note=String(b.note||"").slice(0,100);
+    if(!note||!(amount>0)||amount>1e7)return J({error:"bad"},400);
+    const sp=span("day",String(b.day||"")),now=Date.now();
+    const t=now>=sp.start&&now<sp.end?now:sp.start+12*3600000;
+    await env.DB.prepare("INSERT INTO expenses(note,amount,t) VALUES(?,?,?)").bind(note,amount,t).run();
+    return J({ok:true});
+  }
+  if(m==="DELETE"){
+    await env.DB.prepare("DELETE FROM expenses WHERE id=?").bind(Number(b.id)).run();
+    return J({ok:true});
+  }
+  return J({error:"method"},405);
 }
 
 export default {
@@ -87,6 +126,7 @@ export default {
       if(p==="/api/orders")return await orders(request,env);
       if(p==="/api/calls")return await calls(request,env);
       if(p==="/api/stats")return await stats(request,env);
+      if(p==="/api/expenses")return await expenses(request,env);
     }catch(e){return J({error:"server"},500)}
     return env.ASSETS.fetch(request);
   }
