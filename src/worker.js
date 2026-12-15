@@ -13,10 +13,16 @@ async function orders(request,env){
   if(m==="POST"){
     const b=await body(request);if(!b)return J({error:"bad"},400);
     const table=await who(request);
-    const items=(Array.isArray(b.items)?b.items.slice(0,40):[]).map(i=>({
-      n:String(i.n||"").slice(0,60),s:String(i.s||"").slice(0,12),
-      q:Math.min(Math.max(parseInt(i.q)||0,0),50),p:Math.max(Number(i.p)||0,0)
-    })).filter(i=>i.n&&i.q>0);
+    const items=(Array.isArray(b.items)?b.items.slice(0,40):[]).map(i=>{
+      const x=i.x?1:0,p=Number(i.p)||0;
+      return {
+        n:String(i.n||"").slice(0,60),s:String(i.s||"").slice(0,12),
+        q:Math.min(Math.max(parseInt(i.q)||0,0),50),
+        p:x?Math.max(Math.min(p,1000),-1000):Math.max(p,0),
+        x:x||undefined,
+        t:(Array.isArray(i.t)?i.t.slice(0,6):[]).map(y=>String(y).slice(0,30))
+      };
+    }).filter(i=>i.n&&i.q>0);
     if(!table||!items.length)return J({error:"bad"},400);
     const t=Date.now();
     const c=await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE table_no=? AND t>?").bind(table,t-600000).first();
@@ -92,7 +98,7 @@ async function stats(request,env){
     const i=sp.range==="day"?new Date(loc).getUTCHours():sp.range==="year"?new Date(loc).getUTCMonth():Math.floor((loc-sp.a)/DAY);
     if(series[i])series[i].v+=o.total||0;
     let its=[];try{its=JSON.parse(o.items)}catch(e){}
-    its.forEach(x=>{const p=per[x.n]||(per[x.n]={n:x.n,q:0,rev:0});p.q+=x.q;p.rev+=x.q*x.p});
+    its.forEach(x=>{if(x.x)return;const p=per[x.n]||(per[x.n]={n:x.n,q:0,rev:0});p.q+=x.q;p.rev+=x.q*x.p});
   });
   let expense=0;
   try{const e=await env.DB.prepare("SELECT COALESCE(SUM(amount),0) AS s FROM expenses WHERE t>=? AND t<?").bind(sp.start,sp.end).first();expense=e?e.s:0}catch(e){}
