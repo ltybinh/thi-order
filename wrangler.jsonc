@@ -2,6 +2,7 @@
   "name": "thicaphevatra-order",
   "main": "src/worker.js",
   "compatibility_date": "2025-09-01",
+"vars": { "STAFF_PIN": "123456" },
   "assets": {
     "directory": "./public",
     "binding": "ASSETS"
