@@ -102,13 +102,12 @@ body.staff{padding-bottom:24px}
 .hr span:first-child{width:48px}.hr .v{min-width:84px;text-align:right}
 .ord .ft .pb{background:transparent;color:var(--acc);border:1px solid var(--acc);padding:12px 14px}
 .kpi{grid-template-columns:repeat(2,1fr)}
+header img{display:block;margin:0 auto;width:min(250px,72%);height:auto;background:#fbf1d6;border-radius:18px;padding:8px 12px}
 </style>
 </head>
 <body>
 <header>
-  <h1>THỊ</h1>
-  <p>Cà phê và Trà</p>
-  <span class="table" id="tb">Bàn 1</span>
+  <img src="/logo.png" alt="Thị - Cà phê và Trà" width="600" height="363">
   <span class="star"><span class="st" style="color:var(--acc)">★</span> Món nên thử tại Thị</span>
 </header>
 <nav id="cats" aria-label="Nhóm món"></nav>
@@ -189,7 +188,7 @@ var cart={},ordered=[],cat=-1;
 var $=function(i){return document.getElementById(i)};
 var money=function(k){return (k*1000).toLocaleString("vi-VN")+"đ"};
 var q=new URLSearchParams(location.search),table=(q.get("table")||"1").replace(/[^0-9A-Za-z]/g,"").slice(0,4)||"1";
-$("tb").textContent="Bàn "+table;
+
 
 function cats(){
   $("cats").innerHTML="";
