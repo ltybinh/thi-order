@@ -60,12 +60,33 @@ async function calls(request,env){
   return J({error:"method"},405);
 }
 
+async function stats(request,env){
+  if(request.method!=="GET")return J({error:"method"},405);
+  if(!staff(request,env))return J({error:"pin"},401);
+  const OFF=7*3600000;
+  let day=new URL(request.url).searchParams.get("day")||"";
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(day))day=new Date(Date.now()+OFF).toISOString().slice(0,10);
+  const [y,m,d]=day.split("-").map(Number);
+  const start=Date.UTC(y,m-1,d)-OFF,end=start+86400000;
+  const r=await env.DB.prepare("SELECT items,total,t FROM orders WHERE t>=? AND t<? LIMIT 3000").bind(start,end).all();
+  let revenue=0;const per={},hours=new Array(24).fill(0);
+  r.results.forEach(o=>{
+    revenue+=o.total||0;
+    hours[new Date(o.t+OFF).getUTCHours()]++;
+    let its=[];try{its=JSON.parse(o.items)}catch(e){}
+    its.forEach(i=>{const x=per[i.n]||(per[i.n]={n:i.n,q:0,rev:0});x.q+=i.q;x.rev+=i.q*i.p});
+  });
+  const top=Object.values(per).sort((a,b)=>b.q-a.q).slice(0,10);
+  return J({day,orders:r.results.length,revenue,top,hours});
+}
+
 export default {
   async fetch(request,env){
     const p=new URL(request.url).pathname;
     try{
       if(p==="/api/orders")return await orders(request,env);
       if(p==="/api/calls")return await calls(request,env);
+      if(p==="/api/stats")return await stats(request,env);
     }catch(e){return J({error:"server"},500)}
     return env.ASSETS.fetch(request);
   }

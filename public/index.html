@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Thị - Cà phê và Trà - Order</title>
-  <meta property="og:title" content="Thị - Cà phê và Trà - Order">
+<meta property="og:title" content="Thị - Cà phê và Trà - Order">
 <meta name="claude:search" content="Trang gọi món tại bàn bằng mã QR cho quán Thị - Cà phê và Trà, dùng thực đơn thật: phin truyền thống, phin kem, trà và topping. Khách chọn size, xem giỏ, ghi chú, xác nhận gọi hoặc gọi nhân viên; số bàn lấy từ đường link. Tông đỏ rượu vang trên nền kem.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Be+Vietnam+Pro:ital,wght@0,400;0,600;1,400&display=swap">
@@ -82,6 +82,19 @@ body.staff{padding-bottom:24px}
 .ord .ft button{background:var(--acc);color:var(--acc-ink);padding:12px 18px;font-size:16px}
 .smsg{color:var(--mute);padding:8px 0}
 #pinf{display:flex;gap:8px;margin:8px 0}#pinf[hidden]{display:none}#pinf input{flex:1;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:10px;font:inherit}#pinf button{border:0;background:var(--acc);color:var(--acc-ink);border-radius:10px;padding:10px 18px;font:inherit;font-weight:600}
+#vo[hidden],#rev[hidden]{display:none}
+.rtop{display:flex;gap:8px;margin:6px 0 12px}
+.rtop input{flex:1;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:10px;font:inherit}
+.rtop button{border:1px solid var(--acc);background:transparent;color:var(--acc);border-radius:10px;padding:10px 14px;font:inherit;font-weight:600}
+.kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kc{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px}
+.kc span{display:block;font-size:12px;color:var(--mute)}
+.kc b{font:800 18px/1.2 "Baloo 2",system-ui,sans-serif;color:var(--acc)}
+.rh{margin:18px 0 6px;font:800 18px/1.2 "Baloo 2",system-ui,sans-serif;color:var(--acc)}
+.hr{display:flex;align-items:center;gap:8px;padding:3px 0}
+.hr span:first-child{width:34px;color:var(--mute)}
+.bw{flex:1;background:var(--soft);border-radius:6px;height:14px;overflow:hidden}
+.bw i{display:block;height:100%;background:var(--acc)}
 </style>
 </head>
 <body>
@@ -117,9 +130,16 @@ body.staff{padding-bottom:24px}
   <div class="sh"><h1>QUẦY · THỊ</h1><div><button id="snd">🔕 Bật âm báo</button> <a href="#khach">Màn hình khách</a></div></div>
   <div class="smsg" id="sdb"></div>
   <div id="pinf" hidden><input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="Nhập mã PIN của quầy"><button id="pinb">Vào</button></div>
+  <div class="tabs" id="views"><button id="vOrd" aria-pressed="true">Đơn</button><button id="vRev" aria-pressed="false">Doanh thu</button></div>
   <div id="calls"></div>
-  <div class="tabs" id="stabs"></div>
-  <div id="orders"></div>
+  <div id="vo"><div class="tabs" id="stabs"></div><div id="orders"></div></div>
+  <div id="rev" hidden>
+    <div class="rtop"><input type="date" id="rday"><button id="rtoday">Hôm nay</button></div>
+    <div class="kpi" id="kpi"></div>
+    <h3 class="rh">Món bán chạy</h3><div id="top"></div>
+    <h3 class="rh">Giờ đông khách</h3><div id="hrs"></div>
+    <p class="smsg">Tính theo tất cả đơn khách đã gửi trong ngày (giờ Việt Nam).</p>
+  </div>
 </section>
 <script>
 var G=[["Phin truyền thống","Nhỏ 360ml · Vừa 500ml · Lớn 650ml"],["Phin kem","Nhỏ 360ml · Vừa 500ml · Lớn 650ml"],["Trà","Vừa 500ml · Lớn 700ml"],["Topping","Thêm vào đồ uống, ghi tên món trong ghi chú"]];
@@ -312,6 +332,42 @@ $("pinb").onclick=function(){
   try{sessionStorage.setItem("thipin",PIN)}catch(e){}
   known=null;knownC=null;$("sdb").textContent="";startPoll();
 };
+var view="o";
+function today(){return new Date(Date.now()+7*3600000).toISOString().slice(0,10)}
+function setView(v){
+  view=v;$("vo").hidden=v!=="o";$("rev").hidden=v!=="r";
+  $("vOrd").setAttribute("aria-pressed",String(v==="o"));$("vRev").setAttribute("aria-pressed",String(v==="r"));
+  if(v==="r")loadRev();
+}
+function loadRev(){
+  if(!PIN)return;
+  api("GET","/api/stats?day="+encodeURIComponent($("rday").value||today())).then(function(s){
+    var k=$("kpi");k.textContent="";
+    [["Số đơn",s.orders],["Doanh thu",money(s.revenue)],["TB mỗi đơn",money(s.orders?Math.round(s.revenue/s.orders):0)]].forEach(function(x){
+      var c=el("div","kc");c.appendChild(el("span","",x[0]));c.appendChild(el("b","",String(x[1])));k.appendChild(c);
+    });
+    var t=$("top");t.textContent="";
+    if(!s.top.length)t.appendChild(el("p","smsg","Chưa có đơn trong ngày này."));
+    s.top.forEach(function(i,n){
+      var r=el("div","row");r.appendChild(el("span","",(n+1)+". "+i.n));r.appendChild(el("span","",i.q+" phần · "+money(i.rev)));t.appendChild(r);
+    });
+    var h=$("hrs");h.textContent="";
+    var mx=Math.max.apply(null,s.hours.concat([1]));
+    s.hours.forEach(function(c,hr){
+      if(!c)return;
+      var r=el("div","hr"),w=el("div","bw"),b=el("i");
+      b.style.width=Math.round(c/mx*100)+"%";w.appendChild(b);
+      r.appendChild(el("span","",hr+"h"));r.appendChild(w);r.appendChild(el("span","",String(c)));h.appendChild(r);
+    });
+  }).catch(function(e){
+    if(e.message==="pin")needPin("Mã PIN chưa đúng.");else $("sdb").textContent="Chưa tải được doanh thu.";
+  });
+}
+$("vOrd").onclick=function(){setView("o")};
+$("vRev").onclick=function(){setView("r")};
+$("rday").onchange=loadRev;
+$("rtoday").onclick=function(){$("rday").value=today();loadRev()};
+$("rday").value=today();
 $("snd").onclick=function(){
   if(!snd){snd=new (window.AudioContext||window.webkitAudioContext)();$("snd").textContent="🔔 Đang bật âm báo";beep()}
   else{snd=null;$("snd").textContent="🔕 Bật âm báo"}
