@@ -1,5 +1,5 @@
 const J=(d,s=200)=>new Response(JSON.stringify(d),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
-const staff=(r,e)=>!!e.STAFF_PIN&&r.headers.get("x-pin")===e.STAFF_PIN;
+const staff=(r,e)=>{const p=String(e.STAFF_PIN==null?"":e.STAFF_PIN).trim();return p!==""&&String(r.headers.get("x-pin")||"").trim()===p};
 const body=async r=>{try{return await r.json()}catch(e){return null}};
 const cleanTable=v=>String(v||"").replace(/[^0-9A-Za-z]/g,"").slice(0,4);
 
