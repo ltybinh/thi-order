@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Thị - Cà phê và Trà - Order</title>
 <meta property="og:title" content="Thị - Cà phê và Trà - Order">
-<meta name="claude:search" content="Trang gọi món cho quán Thị - Cà phê và Trà, dùng thực đơn thật: phin truyền thống, phin kem, trà và topping. Khách chọn size, xem giỏ, ghi chú, xác nhận gọi hoặc gọi nhân viên. Tông đỏ rượu vang trên nền kem.">
+<meta name="claude:search" content="Trang gọi món tại bàn bằng mã QR cho quán Thị - Cà phê và Trà, dùng thực đơn thật: phin truyền thống, phin kem, trà và topping. Khách chọn size, xem giỏ, ghi chú, xác nhận gọi hoặc gọi nhân viên; số bàn lấy từ đường link. Tông đỏ rượu vang trên nền kem.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Be+Vietnam+Pro:ital,wght@0,400;0,600;1,400&display=swap">
 <style>
@@ -133,7 +133,6 @@ body.staff #stick{display:none}
 <p class="demo">Giá tính theo đơn vị nghìn đồng như trên thực đơn.</p>
 
 <div class="bar">
-  <button id="bCall">🔔 Gọi nhân viên</button>
   <button id="bOrder" class="main">🧾 Món đã chọn (0)</button>
 </div>
 
@@ -195,10 +194,7 @@ function buildNote(){
   if(method==="delivery")h="[Giao hàng] "+(dv.n.trim()?dv.n.trim()+" · ":"")+dv.p.trim()+" · "+dv.a.trim()+(t?"\n":"");
   return (h+t).slice(0,700);
 }
-function lbl(o){
-  if((o.note||"").indexOf("[Giao hàng]")===0)return "Giao hàng";
-  return o.table==="0"?"Khách lấy tại quán":"Bàn "+o.table;
-}
+function lbl(o){return (o.note||"").indexOf("[Giao hàng]")===0?"Giao hàng":"Ghé lấy tại quán"}
 function pages(){
   var n=$("pg");n.textContent="";
   PAGES.forEach(function(p){
@@ -284,7 +280,7 @@ var D=[
 var cart={},ordered=[],cat=-1;
 var $=function(i){return document.getElementById(i)};
 var money=function(k){return (k*1000).toLocaleString("vi-VN")+"đ"};
-var q=new URLSearchParams(location.search),table=(q.get("table")||"0").replace(/[^0-9A-Za-z]/g,"").slice(0,4)||"0";
+
 
 
 function cats(){
@@ -349,7 +345,7 @@ $("cart").onclick=function(e){var b=e.target.closest("button");if(b)change(b.dat
 $("bOrder").onclick=function(){sync();$("sheet").classList.add("on")};
 $("x").onclick=function(){$("sheet").classList.remove("on")};
 $("sheet").onclick=function(e){if(e.target===this)this.classList.remove("on")};
-$("bCall").onclick=function(){push("calls",{table:table,done:false,t:Date.now()});toast("Đã gọi nhân viên đến bàn "+table)};
+
 $("send").onclick=function(){
   if(method==="delivery"){
     var ph=dv.p.replace(/[\s.\-]/g,"");
@@ -360,7 +356,7 @@ $("send").onclick=function(){
   }
   var its=[];
   Object.keys(cart).forEach(function(k){var o=info(k);ordered.push({n:o.n,s:o.s,q:cart[k]});its.push({n:o.n,s:o.s,q:cart[k],p:o.p})});
-  push("orders",{table:table,items:its,note:buildNote(),total:total(),status:"new",t:Date.now()});
+  push("orders",{items:its,note:buildNote(),total:total(),status:"new",t:Date.now()});
   cart={};$("note").value="";
   list();sync();toast("Đã gửi món cho quầy");
 };
@@ -430,7 +426,7 @@ function needPin(msg){
 }
 function poll(){
   if(!PIN||busy)return;busy=true;
-  Promise.all([api("GET","/api/orders"),api("GET","/api/calls")]).then(function(a){
+  Promise.all([api("GET","/api/orders"),Promise.resolve([])]).then(function(a){
     var nw=a[0].filter(function(o){return o.status==="new"});
     if(fresh(nw,known)||fresh(a[1],knownC))beep();
     known=ids(nw);knownC=ids(a[1]);

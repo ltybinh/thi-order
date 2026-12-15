@@ -1,13 +1,18 @@
 const J=(d,s=200)=>new Response(JSON.stringify(d),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const staff=(r,e)=>{const p=String(e.STAFF_PIN==null?"":e.STAFF_PIN).trim();return p!==""&&String(r.headers.get("x-pin")||"").trim()===p};
 const body=async r=>{try{return await r.json()}catch(e){return null}};
+async function who(r){
+  const ip=r.headers.get("cf-connecting-ip")||"x";
+  const d=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(ip+"thi"));
+  return [...new Uint8Array(d)].slice(0,4).map(x=>x.toString(16).padStart(2,"0")).join("");
+}
 const cleanTable=v=>String(v||"").replace(/[^0-9A-Za-z]/g,"").slice(0,4);
 
 async function orders(request,env){
   const m=request.method;
   if(m==="POST"){
     const b=await body(request);if(!b)return J({error:"bad"},400);
-    const table=cleanTable(b.table);
+    const table=await who(request);
     const items=(Array.isArray(b.items)?b.items.slice(0,40):[]).map(i=>({
       n:String(i.n||"").slice(0,60),s:String(i.s||"").slice(0,12),
       q:Math.min(Math.max(parseInt(i.q)||0,0),50),p:Math.max(Number(i.p)||0,0)
@@ -15,7 +20,7 @@ async function orders(request,env){
     if(!table||!items.length)return J({error:"bad"},400);
     const t=Date.now();
     const c=await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE table_no=? AND t>?").bind(table,t-600000).first();
-    if(c&&c.n>=20)return J({error:"too_many"},429);
+    if(c&&c.n>=10)return J({error:"too_many"},429);
     const total=items.reduce((a,i)=>a+i.q*i.p,0);
     await env.DB.prepare("INSERT INTO orders(table_no,items,note,total,status,t) VALUES(?,?,?,?,?,?)")
       .bind(table,JSON.stringify(items),String(b.note||"").slice(0,700),total,"new",t).run();
