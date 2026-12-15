@@ -103,15 +103,33 @@ body.staff{padding-bottom:24px}
 .ord .ft .pb{background:transparent;color:var(--acc);border:1px solid var(--acc);padding:12px 14px}
 .kpi{grid-template-columns:repeat(2,1fr)}
 header img{display:block;margin:0 auto;width:min(270px,78%);height:auto;background:#fbf1d6;border-radius:18px}
+[hidden]{display:none!important}
+#stick{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg)}
+#stick nav{position:static}
+body.staff #stick{display:none}
+#info{padding:4px 12px;max-width:640px;margin:0 auto}
+.ip{color:var(--mute);margin:6px 0 10px}
+.opt{display:block;width:100%;text-align:left;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:12px;margin:8px 0;font:inherit;color:var(--ink)}
+.opt[aria-pressed="true"]{border-color:var(--acc);background:var(--soft)}
+.opt b{font:600 17px/1.2 "Baloo 2",system-ui,sans-serif}
+.opt small{display:block;color:var(--mute)}
+.mrow{display:flex;justify-content:space-between;align-items:center;margin:4px 0 8px;color:var(--mute)}
+.mrow button{border:1px solid var(--acc);background:transparent;color:var(--acc);border-radius:8px;padding:4px 12px;font:inherit}
+.about{color:var(--ink)}
+.lnk{display:inline-block;margin:6px 16px 0 0;color:var(--acc);font-weight:600}
+.dvf{display:grid;gap:8px;margin:6px 0 10px}
+.dvf input{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:12px;font:inherit}
+.ord .nt{white-space:pre-line}
 </style>
 </head>
 <body>
 <header>
   <img src="/logo-thi2.png" alt="Thị - Cà phê và Trà" width="600" height="379">
-  <span class="star"><span class="st" style="color:var(--acc)">★</span> Món nên thử tại Thị</span>
+  <span class="star" id="star"><span class="st" style="color:var(--acc)">★</span> Món nên thử tại Thị</span>
 </header>
-<nav id="cats" aria-label="Nhóm món"></nav>
+<div id="stick"><nav id="pg" aria-label="Danh mục"></nav><nav id="cats" aria-label="Nhóm món"></nav></div>
 <main id="list"></main>
+<main id="info" hidden></main>
 <p class="demo">Giá tính theo đơn vị nghìn đồng như trên thực đơn.</p>
 
 <div class="bar">
@@ -125,6 +143,7 @@ header img{display:block;margin:0 auto;width:min(270px,78%);height:auto;backgrou
     <h3>Món đã chọn</h3>
     <div id="cart"></div>
     <div class="sum"><span>Tạm tính</span><span id="tot">0đ</span></div>
+    <div class="mrow"><span id="mth"></span><button id="chg">Đổi</button></div>
     <textarea id="note" placeholder="Ghi chú cho quầy, ví dụ: ít đá, ít ngọt"></textarea>
     <button class="go" id="send" disabled>Xác nhận gọi</button>
     <div id="sent"></div>
@@ -153,6 +172,84 @@ header img{display:block;margin:0 auto;width:min(270px,78%);height:auto;backgrou
   </div>
 </section>
 <script>
+var INFO={
+  about:[
+    "✨🌼 Một quán take away nhỏ nhỏ xinh xinh 🌼✨",
+    "Chúng mình chính thức được “làm giấy khai sinh” từ ngày 15/07/2026.",
+    "Chúng mình là một tiệm bán mang đi nho nhỏ, bán trà và cà phê phin.",
+    "Quán nhân có sự khá ít gồm: bà chủ lớn Kim Ngân và bà chủ nhỏ Y Bình, cùng “boss” Xì - một người bạn 4 chân nhỏ nhắn thích ngủ mọi lúc mọi nơi ^•^",
+    "Vì quán có nhân sự khá ít nên đôi lúc có sai sót hoặc chậm trễ trong quá trình giao đơn, chúng mình xin khách yêu thông cảm xí nhaa 🫶🏽",
+    "Thật sự cảm ơn khách yêu đã quan tâm và cho Thị - Cà phê và Trà được gặp gỡ và phục vụ khách yêu.",
+    "Cảm ơn khách yêu đã đọc. Chúc cả nhà lúc đọc được đoạn văn này dù bất cứ thời điểm nào trong ngày thì vẫn luôn mỉm cười trên môi và nhiều sức khoẻ nha 🫶🏽"
+  ],
+  address:"25A, Lê Văn Đáng, phường Cao Lãnh, tỉnh Đồng Tháp",
+  hours:"6:30 AM - 5:00 PM | Từ Thứ 2 - Chủ nhật",
+  phone:"0708527785 - 0782990403",
+  promos:[]
+  /* Thêm khuyến mãi theo mẫu: {t:"Tên chương trình",d:"Mô tả ngắn"} */
+};
+var pg="menu",method="pickup",dv={n:"",p:"",a:""};
+var PAGES=[["menu","Menu"],["about","Về chúng tôi"],["promo","Khuyến mãi"],["recv","Phương thức nhận hàng"]];
+function buildNote(){
+  var t=$("note").value.trim().slice(0,300),h="";
+  if(method==="delivery")h="[Giao hàng] "+(dv.n.trim()?dv.n.trim()+" · ":"")+dv.p.trim()+" · "+dv.a.trim()+(t?"\n":"");
+  return (h+t).slice(0,700);
+}
+function lbl(o){
+  if((o.note||"").indexOf("[Giao hàng]")===0)return "Giao hàng";
+  return o.table==="0"?"Khách lấy tại quán":"Bàn "+o.table;
+}
+function pages(){
+  var n=$("pg");n.textContent="";
+  PAGES.forEach(function(p){
+    var b=el("button","",p[1]);b.setAttribute("aria-pressed",String(pg===p[0]));
+    b.onclick=function(){pg=p[0];pages();showPg();window.scrollTo(0,0)};n.appendChild(b);
+  });
+}
+function showPg(){
+  var m=pg==="menu";
+  $("cats").hidden=!m;$("list").hidden=!m;$("star").hidden=!m;$("info").hidden=m;
+  if(!m)renderInfo();
+}
+function renderInfo(){
+  var c=$("info");c.textContent="";
+  c.appendChild(el("h2","g",pg==="about"?"Về chúng tôi":pg==="promo"?"Khuyến mãi":"Phương thức nhận hàng"));
+  if(pg==="about"){
+    (Array.isArray(INFO.about)?INFO.about:[INFO.about]).forEach(function(t){if(t)c.appendChild(el("p","ip about",t))});
+    [["📍 Địa chỉ",INFO.address],["🕒 Giờ hoạt động",INFO.hours]].forEach(function(x,k){
+      if(!x[1])return;
+      var r=el("div","item");r.appendChild(el("b","",x[0]));r.appendChild(el("small","",x[1]));
+      if(k===0){var a=el("a","lnk","Mở bản đồ");a.href="https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(x[1]);a.target="_blank";a.rel="noopener";r.appendChild(a)}
+      c.appendChild(r);
+    });
+    if(INFO.phone){
+      var r=el("div","item");r.appendChild(el("b","","📞 Điện thoại"));
+      INFO.phone.split(/\s*-\s*/).forEach(function(n){var a=el("a","lnk",n);a.href="tel:"+n.replace(/\D/g,"");r.appendChild(a)});
+      c.appendChild(r);
+    }
+  }else if(pg==="promo"){
+    if(!INFO.promos.length)c.appendChild(el("p","ip","Hiện chưa có chương trình khuyến mãi. Bạn quay lại sau nhé."));
+    INFO.promos.forEach(function(x){
+      var r=el("div","item");r.appendChild(el("b","",x.t));if(x.d)r.appendChild(el("small","",x.d));c.appendChild(r);
+    });
+  }else{
+    c.appendChild(el("p","ip","Chọn cách bạn muốn nhận đồ uống. Lựa chọn này được gửi kèm đơn."));
+    [["pickup","Ghé lấy tại quán 😍","Bạn đến quán nhận đồ uống khi đơn sẵn sàng."],["delivery","Giao hàng tận tay 🤎","Quán giao đến tận tay bạn. Nhập thông tin nhận hàng bên dưới."]].forEach(function(o){
+      var b=el("button","opt");b.setAttribute("aria-pressed",String(method===o[0]));
+      b.appendChild(el("b","",o[1]));b.appendChild(el("small","",o[2]));
+      b.onclick=function(){method=o[0];renderInfo();sync()};c.appendChild(b);
+    });
+    if(method==="delivery"){
+      var f=el("div","dvf");
+      [["n","Tên người nhận","text",40],["p","Số điện thoại","tel",15],["a","Địa chỉ giao hàng","text",150]].forEach(function(x){
+        var i=el("input");i.placeholder=x[1];i.type=x[2];i.maxLength=x[3];i.value=dv[x[0]];i.setAttribute("aria-label",x[1]);
+        if(x[2]==="tel")i.inputMode="tel";
+        i.oninput=function(){dv[x[0]]=i.value;sync()};f.appendChild(i);
+      });
+      c.appendChild(f);
+    }
+  }
+}
 var G=[["Phin truyền thống","Nhỏ 360ml · Vừa 500ml · Lớn 650ml"],["Phin kem","Nhỏ 360ml · Vừa 500ml · Lớn 650ml"],["Trà","Vừa 500ml · Lớn 700ml"],["Topping","Thêm vào đồ uống, ghi tên món trong ghi chú"]];
 var D=[
 [0,"Phin Đen Đá","Phê phin, đá",0,[["Nhỏ",12],["Vừa",16]]],
@@ -187,7 +284,7 @@ var D=[
 var cart={},ordered=[],cat=-1;
 var $=function(i){return document.getElementById(i)};
 var money=function(k){return (k*1000).toLocaleString("vi-VN")+"đ"};
-var q=new URLSearchParams(location.search),table=(q.get("table")||"1").replace(/[^0-9A-Za-z]/g,"").slice(0,4)||"1";
+var q=new URLSearchParams(location.search),table=(q.get("table")||"0").replace(/[^0-9A-Za-z]/g,"").slice(0,4)||"0";
 
 
 function cats(){
@@ -220,6 +317,7 @@ function info(k){var a=k.split("|"),m=D[a[0]],p=m[4][a[1]];return {n:m[1],s:(m[0
 function count(){return Object.keys(cart).reduce(function(s,k){return s+cart[k]},0)}
 function total(){return Object.keys(cart).reduce(function(s,k){return s+cart[k]*info(k).p},0)}
 function sync(){
+  $("mth").textContent="Nhận hàng: "+(method==="delivery"?"Giao hàng tận tay"+(dv.a.trim()?" - "+dv.a.trim():""):"Ghé lấy tại quán");
   $("bOrder").textContent="🧾 Món đã chọn ("+count()+")";
   $("tot").textContent=money(total());
   $("send").disabled=!count();
@@ -253,9 +351,16 @@ $("x").onclick=function(){$("sheet").classList.remove("on")};
 $("sheet").onclick=function(e){if(e.target===this)this.classList.remove("on")};
 $("bCall").onclick=function(){push("calls",{table:table,done:false,t:Date.now()});toast("Đã gọi nhân viên đến bàn "+table)};
 $("send").onclick=function(){
+  if(method==="delivery"){
+    var ph=dv.p.replace(/[\s.\-]/g,"");
+    if(!dv.a.trim()||!/^(\+84|0)\d{8,10}$/.test(ph)){
+      toast("Nhập số điện thoại và địa chỉ giao hàng");
+      $("sheet").classList.remove("on");pg="recv";pages();showPg();window.scrollTo(0,0);return;
+    }
+  }
   var its=[];
   Object.keys(cart).forEach(function(k){var o=info(k);ordered.push({n:o.n,s:o.s,q:cart[k]});its.push({n:o.n,s:o.s,q:cart[k],p:o.p})});
-  push("orders",{table:table,items:its,note:$("note").value.trim().slice(0,300),total:total(),status:"new",t:Date.now()});
+  push("orders",{table:table,items:its,note:buildNote(),total:total(),status:"new",t:Date.now()});
   cart={};$("note").value="";
   list();sync();toast("Đã gửi món cho quầy");
 };
@@ -291,13 +396,13 @@ function sRender(){
   if(!l.length)box.appendChild(el("p","smsg","Chưa có đơn nào ở mục này."));
   l.forEach(function(o){
     var c=el("div","ord"),h=el("div","hd");
-    h.appendChild(el("b","","Bàn "+o.table));
+    h.appendChild(el("b","",lbl(o)));
     h.appendChild(el("span","",new Date(o.t).toLocaleTimeString("vi-VN",{hour:"2-digit",minute:"2-digit"})));
     c.appendChild(h);
     var ul=el("ul");
     (o.items||[]).forEach(function(i){ul.appendChild(el("li","",i.q+" × "+i.n+(i.s?" ("+i.s+")":"")))});
     c.appendChild(ul);
-    if(o.note)c.appendChild(el("div","nt","Ghi chú: "+o.note));
+    if(o.note)c.appendChild(el("div","nt",(o.note.indexOf("[Giao hàng]")===0?"":"Ghi chú: ")+o.note));
     var f=el("div","ft");f.appendChild(el("b","",money(o.total||0)));var pb=el("button","pb","In bill");pb.onclick=function(){printBill(o)};f.appendChild(pb);
     if(NEXT[o.status]){
       var b=el("button","",NEXT[o.status][1]);
@@ -407,7 +512,7 @@ function esc(x){return String(x).replace(/[&<>"]/g,function(c){return {"&":"&amp
 function printBill(o){
   var w=window.open("","_blank","width=360,height=600");if(!w)return;
   var rows=(o.items||[]).map(function(i){return "<tr><td>"+esc(i.q+" × "+i.n+(i.s?" ("+i.s+")":""))+"</td><td class=r>"+esc(money(i.q*i.p))+"</td></tr>"}).join("");
-  w.document.write("<!doctype html><meta charset=utf-8><title>Bill</title><style>body{font:14px/1.4 monospace;width:280px;margin:8px auto}h1{text-align:center;margin:0}p{text-align:center;margin:2px 0}table{width:100%;border-collapse:collapse;margin:8px 0}td{padding:2px 0;vertical-align:top}.r{text-align:right}hr{border:0;border-top:1px dashed #000}</style><h1>THỊ</h1><p>Cà phê và Trà</p><hr><p>Bàn "+esc(o.table)+" · "+esc(new Date(o.t).toLocaleString("vi-VN"))+"</p><table>"+rows+"</table><hr><table><tr><td><b>Tổng</b></td><td class=r><b>"+esc(money(o.total||0))+"</b></td></tr></table><p>Cảm ơn quý khách!</p>");
+  w.document.write("<!doctype html><meta charset=utf-8><title>Bill</title><style>body{font:14px/1.4 monospace;width:280px;margin:8px auto}h1{text-align:center;margin:0}p{text-align:center;margin:2px 0}table{width:100%;border-collapse:collapse;margin:8px 0}td{padding:2px 0;vertical-align:top}.r{text-align:right}hr{border:0;border-top:1px dashed #000}</style><h1>THỊ</h1><p>Cà phê và Trà</p><hr><p>"+esc(lbl(o))+" · "+esc(new Date(o.t).toLocaleString("vi-VN"))+"</p><table>"+rows+"</table><hr>"+(o.note?"<p style='text-align:left;white-space:pre-line'>"+esc(o.note)+"</p>":"")+"<table><tr><td><b>Tổng</b></td><td class=r><b>"+esc(money(o.total||0))+"</b></td></tr></table><p>Cảm ơn quý khách!</p>");
   w.document.close();w.focus();setTimeout(function(){w.print()},300);
 }
 rngTabs();
@@ -423,7 +528,8 @@ $("snd").onclick=function(){
 function route(){var q=location.hash==="#quay";document.body.classList.toggle("staff",q);window.scrollTo(0,0);if(q)startPoll();else stopPoll()}
 window.addEventListener("hashchange",route);
 route();sRender();
-cats();list();sync();
+$("chg").onclick=function(){$("sheet").classList.remove("on");pg="recv";pages();showPg();window.scrollTo(0,0)};
+cats();list();sync();pages();showPg();
 </script>
 </body>
 </html>

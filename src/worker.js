@@ -18,7 +18,7 @@ async function orders(request,env){
     if(c&&c.n>=20)return J({error:"too_many"},429);
     const total=items.reduce((a,i)=>a+i.q*i.p,0);
     await env.DB.prepare("INSERT INTO orders(table_no,items,note,total,status,t) VALUES(?,?,?,?,?,?)")
-      .bind(table,JSON.stringify(items),String(b.note||"").slice(0,300),total,"new",t).run();
+      .bind(table,JSON.stringify(items),String(b.note||"").slice(0,700),total,"new",t).run();
     return J({ok:true});
   }
   if(!staff(request,env))return J({error:"pin"},401);
